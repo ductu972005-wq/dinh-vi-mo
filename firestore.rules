@@ -1,0 +1,228 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection graves (ID: auto-generated document ID) ->
+//   ownerId: string (required, immutable, 1..128 chars, equals request.auth.uid)
+//   fullName: string (required, 1..120 chars)
+//   relationship: string (required, enum of 8 Vietnamese family relationship labels)
+//   cemeteryName: string (required, 0..160 chars)
+//   plotLocation: string (required, 0..120 chars)
+//   lunarAnniversary: string (required, 0..40 chars)
+//   birthDeathYears: string (required, 0..40 chars)
+//   landmarks: string (required, 0..600 chars)
+//   notes: string (required, 0..600 chars)
+//   address: string (required, 0..240 chars)
+//   latitude: number (required, -90..90)
+//   longitude: number (required, -180..180)
+//   accuracyMeters: number (required, 0..100000)
+//   visitCount: int (required, 0..100000, starts at 0 on create, increments by 0 or 1 on update)
+//   lastVisitedAt: string (required, '' or YYYY-MM-DD, '' on create)
+//   createdAt: timestamp (required, immutable, equals request.time on create)
+//   updatedAt: timestamp (required, equals request.time on create/update)
+//
+// Collection anniversaries (ID: auto-generated document ID) ->
+//   ownerId: string (required, immutable, 1..128 chars, equals request.auth.uid)
+//   deceasedName: string (required, 1..120 chars)
+//   relationship: string (required, enum of 8 Vietnamese family relationship labels)
+//   lunarDay: int (required, 1..30)
+//   lunarMonth: int (required, 1..12)
+//   isLeapMonth: bool (required)
+//   remindDaysBefore: int (required, 0..60)
+//   graveId: string (required, 0..128 chars, empty string or linked grave document ID)
+//   notes: string (required, 0..500 chars)
+//   createdAt: timestamp (required, immutable, equals request.time on create)
+//   updatedAt: timestamp (required, equals request.time on create/update)
+//
+// Access Matrix:
+// Collection graves ->
+//   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
+//   create: authenticated owner only (request.resource.data.ownerId == request.auth.uid, schema validated)
+//   update: authenticated owner only (mutable fields except ownerId and createdAt, schema validated)
+//   delete: authenticated owner only (resource.data.ownerId == request.auth.uid)
+// Collection anniversaries ->
+//   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
+//   create: authenticated owner only (request.resource.data.ownerId == request.auth.uid, schema validated, optional graveId must belong to owner)
+//   update: authenticated owner only (mutable fields except ownerId and createdAt, schema validated, optional graveId must belong to owner)
+//   delete: authenticated owner only (resource.data.ownerId == request.auth.uid)
+// All other collections: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidRelationship(rel) {
+      return rel is string && rel in [
+        'Ông nội',
+        'Bà nội',
+        'Ông ngoại',
+        'Bà ngoại',
+        'Bố',
+        'Mẹ',
+        'Cụ / Tổ tiên',
+        'Người thân khác'
+      ];
+    }
+
+    function isValidVisitDate(val) {
+      return val is string
+        && (val == '' || (val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
+    }
+
+    function isValidGrave(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'fullName',
+          'relationship',
+          'cemeteryName',
+          'plotLocation',
+          'lunarAnniversary',
+          'birthDeathYears',
+          'landmarks',
+          'notes',
+          'address',
+          'latitude',
+          'longitude',
+          'accuracyMeters',
+          'visitCount',
+          'lastVisitedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'fullName',
+          'relationship',
+          'cemeteryName',
+          'plotLocation',
+          'lunarAnniversary',
+          'birthDeathYears',
+          'landmarks',
+          'notes',
+          'address',
+          'latitude',
+          'longitude',
+          'accuracyMeters',
+          'visitCount',
+          'lastVisitedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && isValidRelationship(data.relationship)
+        && data.cemeteryName is string && data.cemeteryName.size() <= 160
+        && data.plotLocation is string && data.plotLocation.size() <= 120
+        && data.lunarAnniversary is string && data.lunarAnniversary.size() <= 40
+        && data.birthDeathYears is string && data.birthDeathYears.size() <= 40
+        && data.landmarks is string && data.landmarks.size() <= 600
+        && data.notes is string && data.notes.size() <= 600
+        && data.address is string && data.address.size() <= 240
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000
+        && data.visitCount is int && data.visitCount >= 0 && data.visitCount <= 100000
+        && isValidVisitDate(data.lastVisitedAt)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLinkedGrave(graveId) {
+      return graveId is string
+        && (graveId == ''
+          || (graveId.size() >= 1
+            && graveId.size() <= 128
+            && exists(/databases/$(database)/documents/graves/$(graveId))
+            && get(/databases/$(database)/documents/graves/$(graveId)).data.ownerId == request.auth.uid));
+    }
+
+    function isValidAnniversary(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'deceasedName',
+          'relationship',
+          'lunarDay',
+          'lunarMonth',
+          'isLeapMonth',
+          'remindDaysBefore',
+          'graveId',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'deceasedName',
+          'relationship',
+          'lunarDay',
+          'lunarMonth',
+          'isLeapMonth',
+          'remindDaysBefore',
+          'graveId',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.deceasedName is string && data.deceasedName.size() >= 1 && data.deceasedName.size() <= 120
+        && isValidRelationship(data.relationship)
+        && data.lunarDay is int && data.lunarDay >= 1 && data.lunarDay <= 30
+        && data.lunarMonth is int && data.lunarMonth >= 1 && data.lunarMonth <= 12
+        && data.isLeapMonth is bool
+        && data.remindDaysBefore is int && data.remindDaysBefore >= 0 && data.remindDaysBefore <= 60
+        && isValidLinkedGrave(data.graveId)
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /graves/{graveId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthenticated()
+        && isValidGrave(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.visitCount == 0
+        && request.resource.data.lastVisitedAt == ''
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidGrave(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.visitCount >= resource.data.visitCount
+        && request.resource.data.visitCount <= resource.data.visitCount + 1;
+
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /anniversaries/{anniversaryId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthenticated()
+        && isValidAnniversary(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidAnniversary(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

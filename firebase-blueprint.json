@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "Grave": {
+      "title": "Grave Location Record",
+      "description": "A saved family grave location with GPS coordinates, cemetery details, lunar death anniversary, and visual landmarks.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this grave record.",
+          "maxLength": 128
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Full name or honorific of the deceased ancestor or relative.",
+          "maxLength": 120
+        },
+        "relationship": {
+          "type": "string",
+          "description": "Family relationship label (e.g., Ông nội, Bà nội, Ông ngoại, Bà ngoại).",
+          "maxLength": 40
+        },
+        "cemeteryName": {
+          "type": "string",
+          "description": "Name of the cemetery or burial area.",
+          "maxLength": 160
+        },
+        "plotLocation": {
+          "type": "string",
+          "description": "Section, row, or plot identifier inside the cemetery.",
+          "maxLength": 120
+        },
+        "lunarAnniversary": {
+          "type": "string",
+          "description": "Lunar calendar death anniversary date.",
+          "maxLength": 40
+        },
+        "birthDeathYears": {
+          "type": "string",
+          "description": "Birth and death years.",
+          "maxLength": 40
+        },
+        "landmarks": {
+          "type": "string",
+          "description": "Visual landmarks and directions around the grave to help recognize it quickly.",
+          "maxLength": 600
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional family notes or reminders.",
+          "maxLength": 600
+        },
+        "address": {
+          "type": "string",
+          "description": "Human-readable address or commune/province description.",
+          "maxLength": 240
+        },
+        "latitude": {
+          "type": "number",
+          "description": "WGS84 latitude in decimal degrees (-90 to 90)."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "WGS84 longitude in decimal degrees (-180 to 180)."
+        },
+        "accuracyMeters": {
+          "type": "number",
+          "description": "GPS capture accuracy radius in meters (0 if entered manually)."
+        },
+        "visitCount": {
+          "type": "integer",
+          "description": "Number of logged visits."
+        },
+        "lastVisitedAt": {
+          "type": "string",
+          "description": "ISO date string of the most recent logged visit, or empty string.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when the record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when the record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "fullName",
+        "relationship",
+        "cemeteryName",
+        "plotLocation",
+        "lunarAnniversary",
+        "birthDeathYears",
+        "landmarks",
+        "notes",
+        "address",
+        "latitude",
+        "longitude",
+        "accuracyMeters",
+        "visitCount",
+        "lastVisitedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Anniversary": {
+      "title": "Lunar Death Anniversary Reminder",
+      "description": "A saved recurring Vietnamese lunar death anniversary with advance reminder settings and optional link to a saved grave.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this anniversary reminder.",
+          "maxLength": 128
+        },
+        "deceasedName": {
+          "type": "string",
+          "description": "Name or honorific of the deceased ancestor or relative.",
+          "maxLength": 120
+        },
+        "relationship": {
+          "type": "string",
+          "description": "Family relationship label.",
+          "maxLength": 40
+        },
+        "lunarDay": {
+          "type": "integer",
+          "description": "Lunar day of the month (1 to 30)."
+        },
+        "lunarMonth": {
+          "type": "integer",
+          "description": "Lunar month of the year (1 to 12)."
+        },
+        "isLeapMonth": {
+          "type": "boolean",
+          "description": "Whether the lunar month is a leap month."
+        },
+        "remindDaysBefore": {
+          "type": "integer",
+          "description": "Number of days in advance to show reminder (0 to 60)."
+        },
+        "graveId": {
+          "type": "string",
+          "description": "Optional document ID of a linked grave in /graves, or empty string.",
+          "maxLength": 128
+        },
+        "notes": {
+          "type": "string",
+          "description": "Preparation notes for the anniversary ceremony.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when the record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when the record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "deceasedName",
+        "relationship",
+        "lunarDay",
+        "lunarMonth",
+        "isLeapMonth",
+        "remindDaysBefore",
+        "graveId",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/graves/{graveId}": {
+      "schema": "Grave",
+      "description": "Private per-user saved family grave locations."
+    },
+    "/anniversaries/{anniversaryId}": {
+      "schema": "Anniversary",
+      "description": "Private per-user lunar death anniversary reminders."
+    }
+  }
+}
